@@ -1,7 +1,7 @@
 // A teljes feldolgozás: felvételek -> marker-póz -> fókusz -> sziluettek -> faragás -> háló -> szín.
 import { MarkerDetector, solvePose, calibrateFocal } from './pose.js';
 import { segmentView } from './segment.js';
-import { makeGrid, carve, insideList } from './carve.js';
+import { makeGrid, carve, carveDetailed, insideList } from './carve.js';
 import { surfaceNets, taubinSmooth, vertexNormals, meshStats } from './mesh.js';
 import { colorVertices } from './color.js';
 import { camCenter } from './geom.js';
@@ -35,6 +35,7 @@ export async function runPipeline({ cv, board, count, getImage, opts = {}, onPro
     rgba.delete(); gray.delete();
     onProgress('detect', (i + 1) / count);
   }
+  say(`beállítások: kép ${W}x${H}, méret sugár ${o.roiR} mm, magasság ${o.roiH} mm, rács ${o.grid}, nyomtatási méretarány ${o.markerScale}`);
   say(`markerek: ${dets.map(d => d.length).join(',')}`);
 
   // 2) fókusz
@@ -96,12 +97,24 @@ export async function runPipeline({ cv, board, count, getImage, opts = {}, onPro
     say(`sziluett 2. kör: ${views.length} nézet`);
   }
 
-  // 5) faragás + háló
+  // 5) faragás + háló (robusztus: küszöb-visszalépés, kiugró nézetek eldobása)
   const grid = makeGrid(o.roiR, o.roiH, o.grid);
-  const field = carve(views, grid, p => onProgress('carve', p));
-  say(`faragás kész (rács ${grid.nx}x${grid.ny}x${grid.nz})`);
+  const carved = carveDetailed(views, grid, p => onProgress('carve', p));
+  const field = carved.field, carveStats = carved.stats;
+  for (const line of carveStats.log) say(line);
+  say(`faragás kész (rács ${grid.nx}x${grid.ny}x${grid.nz}, szint: ${carveStats.level}, ` +
+      `${carveStats.allow} ellentmondó nézet engedve${carveStats.biasMm ? `, +${carveStats.biasMm} mm tágítás` : ''}, ` +
+      `${carveStats.insideVoxels} belső voxel, ${carveStats.viewsUsed}/${carveStats.viewsTotal} nézet)`);
   const mesh = surfaceNets(field, grid, 0);
-  if (!mesh.indices.length) fail('Üres modell lett. Ellenőrizd a tárgy méretét/magasságát a beállításokban.');
+  if (!mesh.indices.length) {
+    const fg = views.map(v => v.crop.fgFrac).filter(x => x != null).sort((a, b) => a - b);
+    const fgMed = fg.length ? Math.round(fg[fg.length >> 1] * 100) : null;
+    fail('A körvonalakból nem állt össze közös térbeli forma (üres modell), pedig a jelölők és a kamerapózok rendben voltak. ' +
+      'Ez szinte mindig körvonal-hiba: nézd meg lent az ellenőrző képeket – a piros résznek pontosan a tárgyat kell fednie, árnyékot és lapot nem. ' +
+      `Teendők sorban: 1) tárgy pontosan a lap közepére, a beállított méreten belül (most sugár ${o.roiR} mm, magasság ${o.roiH} mm – ha a tárgy nagyobb, állíts nagyobbat); ` +
+      '2) egyenletes fény, ne essen árnyék a lapra; 3) a tárgy színe erősen térjen el a fehér laptól és a jelölőktől' +
+      (fgMed != null ? ` (a körvonal most a kivágott terület medián ${fgMed}%-a volt)` : '') + '.');
+  }
   taubinSmooth(mesh, o.smooth); vertexNormals(mesh);
   say(`háló: ${mesh.positions.length / 3} csúcs, ${mesh.indices.length / 3} háromszög`);
 
@@ -109,7 +122,12 @@ export async function runPipeline({ cv, board, count, getImage, opts = {}, onPro
   await colorVertices(mesh, views, getImage, p => onProgress('color', p));
   say('színezés kész');
   const stats = meshStats(mesh);
-  const out = { mesh, stats, grid, field, report: { f, hfov: 2 * Math.atan(W / 2 / f) * 180 / Math.PI, calib, framesTotal: count, framesPosed: frames.length, views: views.length, coverage, log, diag } };
+  const warnings = [];
+  if (carveStats.level === 'részleges') warnings.push('Csak részleges modell készült: a körvonalak nehezen egyeztek, ezért a program a legengedékenyebb beállítással faragott. A forma közelítő – nézd meg az ellenőrző képeket, és próbáld egyenletesebb fénnyel, árnyék nélkül.');
+  else if (carveStats.level === 'engedékeny') warnings.push(`A körvonalak zajosak voltak, ezért a faragás engedékenyebb küszöbbel készült (${carveStats.allow} ellentmondó nézet engedve${carveStats.biasMm ? `, +${carveStats.biasMm} mm tágítás` : ''}). A modell kicsit vastagabb lehet a valódinál.`);
+  if (carveStats.dropped.length) warnings.push(`${carveStats.dropped.length} kép körvonala kiugróan hibás volt, ezért kimaradt a faragásból (${carveStats.dropped.map(d => d.index == null ? '?' : '#' + (d.index + 1)).join(', ')}).`);
+  if (Math.max(W, H) < 900) warnings.push(`A képek felbontása alacsony (${W}x${H}) – közelebb vagy nagyobb felbontással pontosabb lesz a modell.`);
+  const out = { mesh, stats, grid, field, report: { f, hfov: 2 * Math.atan(W / 2 / f) * 180 / Math.PI, calib, framesTotal: count, framesPosed: frames.length, views: views.length, coverage, log, diag, carve: carveStats, warnings } };
   out.debugViews = views;
   if (keepDebug) out.debug = { views, dets, frames };
   return out;

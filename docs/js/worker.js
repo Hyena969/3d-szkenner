@@ -119,7 +119,7 @@ async function processJob({ files, opts }) {
   const previews = await makePreviews(res.debugViews, getImage, report.diag);
   post({
     type: 'done', dropped, size: [W, H], stats, previews,
-    report: { f: report.f, hfov: report.hfov, rms: report.calib ? report.calib.rms : null, framesTotal: report.framesTotal, framesPosed: report.framesPosed, views: report.views, coverage: report.coverage, log: report.log, diag: report.diag },
+    report: { f: report.f, hfov: report.hfov, rms: report.calib ? report.calib.rms : null, framesTotal: report.framesTotal, framesPosed: report.framesPosed, views: report.views, coverage: report.coverage, log: report.log, diag: report.diag, warnings: report.warnings || [], carve: report.carve || null },
     mesh: { positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, colors: mesh.colors },
   });
 }

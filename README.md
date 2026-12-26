@@ -1,6 +1,18 @@
-# 3D szkenner v2 – egyszerű tárgyak beolvasása telefon kamerájával
+# 3D szkenner v2.1 – egyszerű tárgyak beolvasása telefon kamerájával
 
 Egy weboldal-alkalmazás (nincs telepítés, a telefon böngészőjében fut). Egy kinyomtatott jelölőlap közepére teszel egy kis tárgyat, körbeforgatod vagy körbejárod, és az alkalmazás **színes 3D modellt** készít belőle (GLB, OBJ, PLY, STL). Mélységérzékelő nem kell, csak a sima kamera – Samsung Galaxy A54-en is megy.
+
+## Mi változott a v2.1-ben?
+
+Az első valódi szkennél üres modell lett, pedig minden kép és kamerapóz jó volt. Az ok: a faragás túl szigorú volt – voxelenként csak 1 hibás körvonalat tűrt el, valós fotókon viszont több körvonal is zajos (árnyék, szín-összeolvadás). Javítások:
+
+- **Robusztus faragás:** a program több engedékenységi küszöböt is kipróbál, és a legszigorúbb, még értelmes modellt adót választja. A naplóban látod, küszöbönként hány belső voxel maradt.
+- **Kiugró képek eldobása:** amelyik kép körvonala a közös forma nagy részét „megöli”, azt a program kihagyja a faragásból, és figyelmeztetésben meg is nevezi.
+- **Részleges modell üres helyett:** ha csak engedékeny beállítással áll össze a forma, azt kapod meg, figyelmeztetéssel – nem üres képernyőt.
+- **Konkrét hibaüzenet:** ha mégsem sikerül, a program megmondja a valószínű okot és a teendőket sorban (tárgy középre és méretbeállítás, fény/árnyék, színkülönbség), nem csak annyit, hogy „ellenőrizd a méretet”.
+- A napló mostantól tartalmazza a beállításokat is (kép mérete, tárgy sugara/magassága, rács), így hiba esetén könnyebb segíteni.
+
+Frissítés: másold a zip tartalmát a meglévő `3d-szkenner` mappára (felülírva), majd GitHub Desktopban **`Commit to main`**, utána **`Push origin`**. A Pages 1–3 perc alatt frissül; telefonon zárd be és nyisd újra az oldalt, hogy biztosan az új változat töltődjön be (a fejlécben v2.1-et kell látnod).
 
 ## Mi változott a v2-ben?
 
@@ -21,7 +33,7 @@ Első alkalommal:
 
 1. Csomagold ki ezt a zip-et a Projects mappádba. Legyen a mappa neve `3d-szkenner`.
 2. **GitHub Desktop** → `File` → `Add local repository…` → `Choose…` → válaszd ki a `3d-szkenner` mappát → `Add repository`. Ha azt írja, hogy ez nem Git-tároló, kattints a „create a repository” linkre, majd `Create repository`.
-3. Bal alul a `Summary` mezőbe írd: `3D szkenner v2`, majd **`Commit to main`**.
+3. Bal alul a `Summary` mezőbe írd: `3D szkenner v2.1`, majd **`Commit to main`**.
 4. Felül `Publish repository`. A `Name` legyen `3d-szkenner`. **Vedd ki a pipát a „Keep this code private” elől** (a GitHub Pages ingyenes csomagban csak nyilvános tárolóval működik; nincs benne semmi titok). `Publish repository`.
 5. Böngészőben: github.com → a `3d-szkenner` tároló → `Settings` → bal oldalt `Pages` → `Source`: **Deploy from a branch** → `Branch`: **main**, mappa: **/docs** → `Save`.
 6. 1–3 perc múlva ugyanazon az oldalon megjelenik a cím: `https://<felhasználóneved>.github.io/3d-szkenner/`. Nyisd meg telefonon, Chrome-ban. Első betöltésnél ~15 MB tölt le, utána gyors.
@@ -68,6 +80,8 @@ A **Demó kipróbálása** gomb rajzolt képekből készít modellt, kamera és 
 | Fotó elutasítva: kevés jelölő | Közelebb, a lap ne legyen árnyékban, a tárgy ne takarja a jelölőket. |
 | „Csak X használható felvétel van” | Több irányból, élesebben fotózz; nézd meg a képenkénti okokat. |
 | Üres/hibás körvonal az ellenőrző képeken | A tárgy színe térjen el a fehértől; egyenletes fény, árnyék ne essen a lapra. |
+| „A körvonalakból nem állt össze közös térbeli forma” | Nézd meg az ellenőrző képeket: a piros rész csak a tárgyat fedje. Tárgy a lap közepére, a beállított méreten belül; ha nagyobb, állíts nagyobb méretet/magasságot. Egyenletes fény, árnyék nélkül. |
+| „Részleges modell” / „engedékenyebb küszöb” figyelmeztetés | A modell elkészült, de a körvonalak zajosak voltak. Jobb fénnyel, árnyék nélkül pontosabb lesz. |
 | A modell torz, egy oldala hiányzik | Hiányos kör: minden irányból és két magasságból kell kép. |
 | Nem indul a kamera | Chrome → a cím melletti zár → Engedélyek → Kamera: Engedélyezés. Vagy fotó-feltöltés. |
 | Régóta nincs előrelépés | Mégse, majd kevesebb képpel vagy Gyors minőséggel próbáld. |

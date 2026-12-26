@@ -271,7 +271,7 @@ function onDone(m) {
   }
   const st = m.stats, sz = st.size_mm.map(x => x.toFixed(1)), r = m.report;
   $('#resInfo').innerHTML = `<div class="kv"><span>Méret: ${sz[0]} × ${sz[1]} × ${sz[2]} mm</span><span>Térfogat: ${(st.volume_mm3 / 1000).toFixed(1)} cm³</span><span>${(st.triangles / 1000).toFixed(0)} e háromszög</span><span>${r.views}/${r.framesTotal} kép használva</span><span>${((Date.now() - S.t0) / 1000).toFixed(0)} s</span></div>`;
-  const w = [];
+  const w = [...(r.warnings || [])];
   if (r.coverage < 0.75) w.push(`A tárgy körül csak a körív ${Math.round(r.coverage * 100)}%-áról van kép – az üres oldalak torzak lehetnek. Készíts képeket minden irányból.`);
   if (r.views < 15) w.push('Kevés kép dolgozott a modellen – több kép pontosabb formát ad.');
   if (m.dropped > 0) w.push(`${m.dropped} kép kimaradt (más tájolás/méret vagy olvashatatlan).`);

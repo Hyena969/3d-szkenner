@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1318">
+<title>3D szkenner</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<header>
+  <h1>📦 3D szkenner</h1>
+  <span id="engine" class="chip">motor betöltése…</span>
+</header>
+
+<!-- KEZDŐLAP -->
+<main id="home" class="view">
+  <section class="card">
+    <h2>1. Nyomtasd ki a jelölőlapot</h2>
+    <p>A program a lapra nyomtatott kis fekete-fehér jelölőkből (ArUco-markerekből) tudja, hol van a telefon a tárgyhoz képest. Enélkül nem működik.</p>
+    <div class="row">
+      <a class="btn" href="board_a4.pdf" target="_blank" rel="noopener">📄 Lap megnyitása (PDF)</a>
+      <a class="btn ghost" href="board_a4.png" target="_blank" rel="noopener">PNG</a>
+    </div>
+    <ul class="tips">
+      <li>Nyomtasd <b>A4-es papírra, 100%-os méretben</b> (a nyomtató ne „igazítsa a laphoz”, ne legyen „Fit to page”).</li>
+      <li>Mérd le vonalzóval a lapon a <b>100 mm-es vonalat</b>. Ha nem pontosan 100 mm, írd be lent a beállításoknál.</li>
+      <li>Tedd <b>sima, vízszintes asztalra</b>, ne legyen gyűrött. Matt papír jobb, mint a fényes.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>2. Tedd a tárgyat a lap közepére</h2>
+    <p>A lap közepén üres terület van (kb. 84 × 110 mm). A tárgy ide kerüljön, a jelölőket ne takarja. A tárgy ne legyen fekete, átlátszó vagy tükörfényes, és a háttértől (fehér papír) elütő színű legyen.</p>
+  </section>
+
+  <section class="card">
+    <h2>3. Szkennelés</h2>
+    <div class="row">
+      <button id="btnCam" class="btn primary">📷 Felvétel indítása</button>
+      <button id="btnPick" class="btn">🖼 Fotók kiválasztása</button>
+    </div>
+    <input id="pick" type="file" accept="image/*" multiple hidden>
+    <p class="muted">Felvétel: a telefon kamerája vezeti a kört (zöld = jó, piros = hiba), és magától fotóz. Fotók kiválasztása: ha már lefényképezted a tárgyat a Samsung kamerával 25–40 különböző irányból, itt töltsd fel őket.</p>
+    <details>
+      <summary>⚙️ Beállítások</summary>
+      <label>Tárgy mérete a lapon
+        <select id="setSize">
+          <option value="small">Kicsi (legfeljebb ~70 mm széles)</option>
+          <option value="mid">Közepes (legfeljebb ~84 mm széles)</option>
+          <option value="long">Hosszú (akár 110 mm hosszú)</option>
+        </select>
+      </label>
+      <label>Tárgy magassága (mm, kb.)
+        <input id="setHeight" type="number" min="10" max="120" step="5" inputmode="numeric">
+      </label>
+      <label>Minőség
+        <select id="setQuality">
+          <option value="fast">Gyors (kisebb felbontás)</option>
+          <option value="norm">Normál</option>
+          <option value="fine">Finom (lassabb)</option>
+        </select>
+      </label>
+      <label>A kinyomtatott 100 mm-es vonal valódi hossza (mm)
+        <input id="setPrint" type="number" min="80" max="120" step="0.5" inputmode="decimal">
+      </label>
+    </details>
+    <details>
+      <summary>💡 Tippek a jó eredményhez</summary>
+      <ul class="tips">
+        <li>Egyenletes, árnyékmentes fény (nappal az ablaknál, vagy két lámpa a két oldalról). A tárgy árnyéka ne essen a jelölőkre.</li>
+        <li>Járd körbe a tárgyat <b>kétszer</b>: egyszer alacsonyabb (kb. 20–30°), egyszer magasabb (kb. 50–60°) szögből. Összesen 25–40 kép ideális.</li>
+        <li>A telefon legyen 20–40 cm-re. Közben legyen mindig látható a lap legalább fele.</li>
+        <li>A program a körvonalakból építi a formát, ezért a <b>mélyedéseket, lyukakat, kari füleket nem látja</b> – ezeket kitölti. Az alját sem szkenneli (lapos aljú lesz).</li>
+      </ul>
+    </details>
+  </section>
+</main>
+
+<!-- FELVÉTEL -->
+<section id="cap" class="view hidden">
+  <div id="capWrap">
+    <video id="vid" playsinline muted></video>
+    <canvas id="ov"></canvas>
+    <div id="track"><div id="trackFill"></div></div>
+    <canvas id="ring" width="240" height="240"></canvas>
+    <div id="hint">…</div>
+    <div id="count">0 fotó</div>
+    <div id="flash"></div>
+  </div>
+  <div id="capBar">
+    <button id="capCancel" class="btn ghost">✕ Mégse</button>
+    <button id="capShot" class="btn">● Kézi fotó</button>
+    <button id="capDone" class="btn primary" disabled>✓ Kész</button>
+  </div>
+</section>
+
+<!-- FELDOLGOZÁS -->
+<section id="proc" class="view hidden">
+  <div class="card center">
+    <h2 id="procTitle">Feldolgozás…</h2>
+    <div class="bar"><div id="procFill"></div></div>
+    <p id="procText" class="muted">…</p>
+    <p class="muted">Telefonon ez 1–3 percig is tarthat. Ne zárd be az oldalt, a kijelző maradjon bekapcsolva.</p>
+    <button id="procCancel" class="btn ghost">Mégse</button>
+  </div>
+</section>
+
+<!-- EREDMÉNY -->
+<section id="res" class="view hidden">
+  <div id="gl"></div>
+  <div class="card">
+    <div id="resInfo"></div>
+    <div id="resWarn"></div>
+    <div class="row wrap">
+      <button class="btn small" id="tColor">🎨 Szín</button>
+      <button class="btn small ghost" id="tWire">🕸 Drótváz</button>
+      <button class="btn small ghost" id="tSpin">🔄 Forgás</button>
+    </div>
+    <h3>Mentés</h3>
+    <div class="row wrap">
+      <button class="btn" data-exp="glb">GLB (színes)</button>
+      <button class="btn" data-exp="obj">OBJ</button>
+      <button class="btn" data-exp="ply">PLY</button>
+      <button class="btn" data-exp="stl">STL (3D nyomtatás)</button>
+      <button class="btn" id="btnShare" hidden>Megosztás…</button>
+    </div>
+    <p class="muted">Az STL-t a 3D nyomtató szeletelő programja (pl. Cura, PrusaSlicer) olvassa; a GLB színes, telefonon és Windows 3D megtekintőben is megnyitható. Méretek milliméterben pontosak, ha a lapot 100%-on nyomtattad.</p>
+    <details><summary>Technikai napló</summary><pre id="resLog"></pre></details>
+    <button id="btnAgain" class="btn primary">↻ Új szkennelés</button>
+  </div>
+</section>
+
+<div id="toast"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

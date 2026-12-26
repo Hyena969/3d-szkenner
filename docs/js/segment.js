@@ -112,5 +112,16 @@ export function segmentView(cv, rgba, W, H, pose, K, dets, layout, roi, scale = 
   const mmPerPx = zc / K.f / s;
   const sd = new Float32Array(cw * ch);
   for (let i = 0; i < cw * ch; i++) sd[i] = (clean[i] ? dIn[i] - 0.5 : -(dOut[i] - 0.5)) * mmPerPx;
-  return { x0, y0, w, h, s, cw, ch, sd, mask: clean };
+  // Érinti-e a maszk a ROI-vetület szélét? Ha igen, a tárgy valószínűleg
+  // nagyobb a beállított magasságnál/sugárnál, és a körvonal csonka.
+  const hullC = hull.map(toC);
+  const hx0 = Math.min(...hullC.map(q => q[0])), hx1 = Math.max(...hullC.map(q => q[0]));
+  const hy0 = Math.min(...hullC.map(q => q[1])), hy1 = Math.max(...hullC.map(q => q[1]));
+  let mx0 = cw, mx1 = -1, my0 = ch, my1 = -1;
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (clean[y * cw + x]) {
+    if (x < mx0) mx0 = x; if (x > mx1) mx1 = x; if (y < my0) my0 = y; if (y > my1) my1 = y;
+  }
+  const touchTop = my1 >= 0 && my0 <= hy0 + 2;
+  const touchSide = mx1 >= 0 && (mx0 <= hx0 + 2 || mx1 >= hx1 - 2);
+  return { x0, y0, w, h, s, cw, ch, sd, mask: clean, touchTop, touchSide };
 }

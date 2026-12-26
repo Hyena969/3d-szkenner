@@ -25,11 +25,12 @@ export function showModel(host, mesh) {
   const sun = new THREE.DirectionalLight(0xffffff, 1.8); scene.add(sun, sun.target);
 
   const bb = geo.boundingBox, ctr = bb.getCenter(new THREE.Vector3()), size = bb.getSize(new THREE.Vector3());
-  const grid = new THREE.GridHelper(160, 16, 0x6b7a90, 0x36404d); grid.rotation.x = Math.PI / 2; grid.position.z = -0.05; scene.add(grid);
+  const gridSize = Math.max(40, Math.ceil(size.length() * 2 / 10) * 10);
+  const grid = new THREE.GridHelper(gridSize, 16, 0x6b7a90, 0x36404d); grid.rotation.x = Math.PI / 2; grid.position.z = -0.05; scene.add(grid);
   const wire = new THREE.LineSegments(new THREE.WireframeGeometry(geo), new THREE.LineBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.35 })); wire.visible = false; obj.add(wire);
 
   // automatikus keretezés: a modell biztosan beleférjen a képbe, bármekkora is
-  const radius = Math.max(10, size.length() / 2);
+  const radius = Math.max(3, size.length() / 2);
   const fitDist = () => {
     const vFov = camera.fov * Math.PI / 180;
     const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(camera.aspect || 1, 0.4));

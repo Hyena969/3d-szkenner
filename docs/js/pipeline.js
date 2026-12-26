@@ -66,11 +66,11 @@ export async function runPipeline({ cv, board, count, getImage, opts = {}, onPro
   const coverage = bins.filter(b => b > 0).length / 12;
 
   // 4) sziluettek (1. kör: GrabCut a lap-geometria előzetesével), majd 2. kör: a 3D burok vetületével finomítva
-  const segmentAll = async (prior, tag) => {
+  const segmentAll = async (prior, tag, roi = roi) => {
     const out = [];
     for (let n = 0; n < frames.length; n++) {
       const fr = frames[n], img = await getImage(fr.index), rgba = toMat(cv, img);
-      const crop = segmentView(cv, rgba, W, H, fr.pose, K, fr.dets, layout, { R: o.roiR, H: o.roiH }, o.markerScale, maskFor ? await maskFor(fr.index) : null, prior, refObj);
+      const crop = segmentView(cv, rgba, W, H, fr.pose, K, fr.dets, layout, roi, o.markerScale, maskFor ? await maskFor(fr.index) : null, prior, refObj);
       rgba.delete();
       if (!crop) { diag[fr.index].status = 'elutasítva'; diag[fr.index].reason = 'a tárgy területe nem vágható ki ebből a nézetből'; }
       else {
@@ -85,49 +85,101 @@ export async function runPipeline({ cv, board, count, getImage, opts = {}, onPro
     }
     return out;
   };
-  let views = await segmentAll(null, 'segment');
-  debugViews = views;
-  say(`sziluett 1. kör: ${views.length}/${frames.length} nézet`);
-  if (views.length < 8) fail('A tárgy körvonalát nem sikerült megbízhatóan kinyerni. Tegyél a lapra egyszínű, a háttértől eltérő színű tárgyat, jó fényben.');
-  if (o.refine && !maskFor) {
-    const g0 = makeGrid(o.roiR, o.roiH, 64), f0 = carve(views, g0);
-    const prior = { inside: insideList(f0, g0), grid: g0 };
-    const v2 = await segmentAll(prior, 'refine');
-    if (v2.length >= 8) views = v2;
-    say(`sziluett 2. kör: ${views.length} nézet`);
-  }
+  // Egy teljes próbálkozás adott ROI-val (sugár + magasság): sziluettek + faragás + háló.
+  // v2.2: ha a beállított magasság/sugár túl kicsi, a maszkok a ROI szélét érintik,
+  // a faragás pedig morzsát ad (Gábor 2. próbája: 55 csúcs, 100 háromszög, 41x17x1,5 mm).
+  // Ilyenkor automatikusan nagyobb térfogattal újrapróbáljuk, naplózva.
+  const assess = (mesh, stats) => {
+    const tris = mesh.indices.length / 3, size = stats.size_mm, vol = Math.abs(stats.volume_mm3);
+    const meaningful = tris >= 500 && vol >= 50 && Math.min(...size) >= 2;
+    return { tris, size, vol, meaningful, score: tris + Math.min(vol, 20000) / 10 };
+  };
+  const attempt = async (roiR, roiH, label) => {
+    const vs = await segmentAll(null, 'segment', { R: roiR, H: roiH });
+    debugViews = vs;
+    const touchTopFrac = vs.length ? vs.filter(v => v.crop.touchTop).length / vs.length : 0;
+    const touchSideFrac = vs.length ? vs.filter(v => v.crop.touchSide).length / vs.length : 0;
+    say(`sziluett (${label}, sugár ${roiR} mm, magasság ${roiH} mm): ${vs.length}/${frames.length} nézet, ` +
+        `maszk a ROI tetejét érinti: ${Math.round(touchTopFrac * 100)}%, oldalát: ${Math.round(touchSideFrac * 100)}%`);
+    if (vs.length < 8) return { views: vs, roiR, roiH, touchTopFrac, touchSideFrac, mesh: null, stats: null, carveStats: null, grid: null, field: null, verdict: null };
+    const grid = makeGrid(roiR, roiH, o.grid);
+    const carved = carveDetailed(vs, grid, p2 => onProgress('carve', p2));
+    for (const line of carved.stats.log) say(line);
+    say(`faragás kész (rács ${grid.nx}x${grid.ny}x${grid.nz}, szint: ${carved.stats.level}, ` +
+        `${carved.stats.allow} ellentmondó nézet engedve${carved.stats.biasMm ? `, +${carved.stats.biasMm} mm tágítás` : ''}, ` +
+        `${carved.stats.insideVoxels} belső voxel, ${carved.stats.viewsUsed}/${carved.stats.viewsTotal} nézet)`);
+    const mesh = surfaceNets(carved.field, grid, 0);
+    let stats = null, verdict = null;
+    if (mesh.indices.length) {
+      taubinSmooth(mesh, o.smooth); vertexNormals(mesh);
+      stats = meshStats(mesh); verdict = assess(mesh, stats);
+      say(`háló (${label}): ${mesh.positions.length / 3} csúcs, ${mesh.indices.length / 3} háromszög, ` +
+          `méret ${stats.size_mm.map(x => x.toFixed(1)).join(' x ')} mm, térfogat ${(Math.abs(stats.volume_mm3) / 1000).toFixed(2)} cm3, ` +
+          (verdict.meaningful ? 'értelmes modell' : 'MORZSA – nem értelmes modell'));
+    } else say(`háló (${label}): üres`);
+    return { views: vs, roiR, roiH, touchTopFrac, touchSideFrac, mesh, stats, carveStats: carved.stats, grid, field: carved.field, verdict };
+  };
 
-  // 5) faragás + háló (robusztus: küszöb-visszalépés, kiugró nézetek eldobása)
-  const grid = makeGrid(o.roiR, o.roiH, o.grid);
-  const carved = carveDetailed(views, grid, p => onProgress('carve', p));
-  const field = carved.field, carveStats = carved.stats;
-  for (const line of carveStats.log) say(line);
-  say(`faragás kész (rács ${grid.nx}x${grid.ny}x${grid.nz}, szint: ${carveStats.level}, ` +
-      `${carveStats.allow} ellentmondó nézet engedve${carveStats.biasMm ? `, +${carveStats.biasMm} mm tágítás` : ''}, ` +
-      `${carveStats.insideVoxels} belső voxel, ${carveStats.viewsUsed}/${carveStats.viewsTotal} nézet)`);
-  const mesh = surfaceNets(field, grid, 0);
-  if (!mesh.indices.length) {
+  const attempts = [];
+  let cur = await attempt(o.roiR, o.roiH, 'beállított méret');
+  attempts.push(cur);
+  if (cur.views.length < 8) fail('A tárgy körvonalát nem sikerült megbízhatóan kinyerni. Tegyél a lapra egyszínű, a háttértől eltérő színű tárgyat, jó fényben.');
+  const autoWarnings = [];
+  // Újrapróbálkozások, ha a maszk csonka (ROI-szél érintése) vagy a modell morzsa.
+  for (let round = 0; round < 4; round++) {
+    // A modell magassága a ROI-plafonhoz ér: a tárgy teteje valószínűleg le van vágva,
+    // akkor is, ha a maszkok csak kevés nézetben érintik a ROI tetejét (magas kameraszögnél
+    // a tárgy teteje a ROI-vetületen belülre eshet).
+    const cappedH = !!(cur.stats && cur.stats.size_mm[2] >= cur.roiH * 0.95);
+    const cappedR = !!(cur.stats && Math.max(cur.stats.size_mm[0], cur.stats.size_mm[1]) >= cur.roiR * 1.7);
+    const needH = cur.touchTopFrac >= 0.15 || cappedH || !(cur.verdict && cur.verdict.meaningful);
+    const needR = cur.touchSideFrac >= 0.3 || cappedR;
+    if (!needH && !needR) break;
+    let nextH = cur.roiH, nextR = cur.roiR;
+    if (needH) nextH = [60, 90, 120].find(h => h > cur.roiH + 5) ?? cur.roiH;
+    if (needR) nextR = Math.min(70, cur.roiR + 18);
+    if (nextH === cur.roiH && nextR === cur.roiR) break;
+    say(`automatikus újrapróbálkozás nagyobb térfogattal: sugár ${cur.roiR} -> ${nextR} mm, magasság ${cur.roiH} -> ${nextH} mm ` +
+        `(ok: ${cur.touchTopFrac >= 0.15 ? 'a maszkok a ROI tetejét érintik, ' : ''}${cappedH ? 'a modell magassága a beállított plafonhoz ér, ' : ''}${cur.touchSideFrac >= 0.3 ? 'a maszkok a ROI oldalát érintik, ' : ''}` +
+        `${!(cur.verdict && cur.verdict.meaningful) ? 'az előző modell morzsa/üres volt' : ''})`);
+    const prev = cur;
+    cur = await attempt(nextR, nextH, 'nagyobb térfogat');
+    attempts.push(cur);
+    if (cur.views.length < 8) { cur = prev; break; }
+    if (cur.verdict && cur.verdict.meaningful && cur.stats.size_mm[2] < cur.roiH * 0.95) {
+      autoWarnings.push(`A beállított méret (sugár ${o.roiR} mm, magasság ${o.roiH} mm) kevés volt a tárgyhoz, ezért a program automatikusan nagyobb térfogattal (sugár ${cur.roiR} mm, magasság ${cur.roiH} mm) számolt újra. Legközelebb állítsd a magasságot a tárgy valódi magasságára vagy kicsivel fölé.`);
+      break;
+    }
+  }
+  // A legjobb próbálkozás nyer; morzsa nem mehet át sikerként.
+  const scored = attempts.filter(a => a.verdict).sort((a, b) => b.verdict.score - a.verdict.score);
+  const best = (cur.verdict && cur.verdict.meaningful) ? cur : (scored[0] || cur);
+  const views = best.views, mesh = best.mesh, stats0 = best.stats, carveStats = best.carveStats, grid = best.grid, field = best.field;
+  debugViews = views;
+  if (!mesh || !mesh.indices.length || !(best.verdict && best.verdict.meaningful)) {
     const fg = views.map(v => v.crop.fgFrac).filter(x => x != null).sort((a, b) => a - b);
     const fgMed = fg.length ? Math.round(fg[fg.length >> 1] * 100) : null;
-    fail('A körvonalakból nem állt össze közös térbeli forma (üres modell), pedig a jelölők és a kamerapózok rendben voltak. ' +
-      'Ez szinte mindig körvonal-hiba: nézd meg lent az ellenőrző képeket – a piros résznek pontosan a tárgyat kell fednie, árnyékot és lapot nem. ' +
-      `Teendők sorban: 1) tárgy pontosan a lap közepére, a beállított méreten belül (most sugár ${o.roiR} mm, magasság ${o.roiH} mm – ha a tárgy nagyobb, állíts nagyobbat); ` +
-      '2) egyenletes fény, ne essen árnyék a lapra; 3) a tárgy színe erősen térjen el a fehér laptól és a jelölőktől' +
+    const bestTxt = best.verdict
+      ? `A legjobb próbálkozás is csak morzsát adott: ${best.verdict.tris} háromszög, ${best.verdict.size.map(x => x.toFixed(1)).join(' x ')} mm. `
+      : 'Egyik próbálkozás sem adott modellt. ';
+    fail('A körvonalakból nem állt össze értelmes térbeli forma, pedig a jelölők és a kamerapózok rendben voltak. ' + bestTxt +
+      'Valószínű ok sorban: 1) a tárgy nagyobb a beállított méretnél (most sugár ' + o.roiR + ' mm, magasság ' + o.roiH +
+      ' mm; a program ' + attempts.length + ' térfogattal próbálkozott, a legnagyobb sugár ' + Math.max(...attempts.map(a => a.roiR)) +
+      ' mm, magasság ' + Math.max(...attempts.map(a => a.roiH)) + ' mm volt) – mérd meg a tárgyat, és állítsd be a valódi méretét, a tárgy pedig legyen pontosan a lap közepén; ' +
+      '2) a piros körvonal az ellenőrző képeken nem csak a tárgyat fedi (árnyék vagy szín-összeolvadás) – egyenletes fény kell, árnyék nélkül, a tárgy színe erősen térjen el a fehér laptól' +
       (fgMed != null ? ` (a körvonal most a kivágott terület medián ${fgMed}%-a volt)` : '') + '.');
   }
-  taubinSmooth(mesh, o.smooth); vertexNormals(mesh);
-  say(`háló: ${mesh.positions.length / 3} csúcs, ${mesh.indices.length / 3} háromszög`);
 
   // 6) színek
   await colorVertices(mesh, views, getImage, p => onProgress('color', p));
   say('színezés kész');
-  const stats = meshStats(mesh);
-  const warnings = [];
+  const stats = stats0;
+  const warnings = [...autoWarnings];
   if (carveStats.level === 'részleges') warnings.push('Csak részleges modell készült: a körvonalak nehezen egyeztek, ezért a program a legengedékenyebb beállítással faragott. A forma közelítő – nézd meg az ellenőrző képeket, és próbáld egyenletesebb fénnyel, árnyék nélkül.');
   else if (carveStats.level === 'engedékeny') warnings.push(`A körvonalak zajosak voltak, ezért a faragás engedékenyebb küszöbbel készült (${carveStats.allow} ellentmondó nézet engedve${carveStats.biasMm ? `, +${carveStats.biasMm} mm tágítás` : ''}). A modell kicsit vastagabb lehet a valódinál.`);
   if (carveStats.dropped.length) warnings.push(`${carveStats.dropped.length} kép körvonala kiugróan hibás volt, ezért kimaradt a faragásból (${carveStats.dropped.map(d => d.index == null ? '?' : '#' + (d.index + 1)).join(', ')}).`);
   if (Math.max(W, H) < 900) warnings.push(`A képek felbontása alacsony (${W}x${H}) – közelebb vagy nagyobb felbontással pontosabb lesz a modell.`);
-  const out = { mesh, stats, grid, field, report: { f, hfov: 2 * Math.atan(W / 2 / f) * 180 / Math.PI, calib, framesTotal: count, framesPosed: frames.length, views: views.length, coverage, log, diag, carve: carveStats, warnings } };
+  const out = { mesh, stats, grid, field, report: { f, hfov: 2 * Math.atan(W / 2 / f) * 180 / Math.PI, calib, framesTotal: count, framesPosed: frames.length, views: views.length, coverage, log, diag, carve: carveStats, warnings, opts: { roiR: o.roiR, roiH: o.roiH, grid: o.grid, usedRoiR: best.roiR, usedRoiH: best.roiH, attempts: attempts.length }, imgW: W, imgH: H } };
   out.debugViews = views;
   if (keepDebug) out.debug = { views, dets, frames };
   return out;

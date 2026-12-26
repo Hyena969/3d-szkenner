@@ -38,6 +38,9 @@ const SIZE_R = { small: 35, mid: 42, long: 55 };
 const QUAL = { fast: { grid: 96, maxSide: 1024 }, norm: { grid: 112, maxSide: 1280 }, fine: { grid: 144, maxSide: 1600 } }; // A54-re hangolva: memóriakímélő alap
 let SET = { ...DEF };
 try { SET = { ...DEF, ...JSON.parse(localStorage.getItem('scan3d.set') || '{}') }; } catch (e) { /* nem kritikus */ }
+// v2.2: a korábbról mentett túl kicsi magasság (pl. 15 mm) levágta a tárgy tetejét,
+// és csak morzsa-modell maradt. Az ilyen mentett értéket visszaállítjuk az alapra.
+if (!(+SET.height >= 30)) { SET.height = DEF.height; try { localStorage.setItem('scan3d.set', JSON.stringify(SET)); } catch (e) { /* */ } }
 const bindSet = (id, key, num) => {
   const el = $(id); el.value = SET[key];
   el.addEventListener('change', () => { SET[key] = num ? +el.value : el.value; try { localStorage.setItem('scan3d.set', JSON.stringify(SET)); } catch (e) { /* */ } });
@@ -270,14 +273,17 @@ function onDone(m) {
     $('#gl').innerHTML = '<p style="padding:16px">A 3D néző nem indult el ezen a készüléken (' + err.message + '), de a modell elkészült: lent le tudod tölteni GLB/STL formátumban.</p>';
   }
   const st = m.stats, sz = st.size_mm.map(x => x.toFixed(1)), r = m.report;
-  $('#resInfo').innerHTML = `<div class="kv"><span>Méret: ${sz[0]} × ${sz[1]} × ${sz[2]} mm</span><span>Térfogat: ${(st.volume_mm3 / 1000).toFixed(1)} cm³</span><span>${(st.triangles / 1000).toFixed(0)} e háromszög</span><span>${r.views}/${r.framesTotal} kép használva</span><span>${((Date.now() - S.t0) / 1000).toFixed(0)} s</span></div>`;
+  $('#resInfo').innerHTML = `<div class="kv"><span>Méret: ${sz[0]} × ${sz[1]} × ${sz[2]} mm</span><span>Térfogat: ${(st.volume_mm3 / 1000).toFixed(1)} cm³</span><span>${st.triangles} háromszög</span><span>${r.views}/${r.framesTotal} kép használva</span><span>${((Date.now() - S.t0) / 1000).toFixed(0)} s</span></div>`;
   const w = [...(r.warnings || [])];
+  if (Math.min(...st.size_mm) < 5) w.push(`A modell nagyon lapos lett (${sz.join(' × ')} mm). Ha a tárgy magasabb ennél, a beállított magasság kevés volt – állítsd nagyobbra, és szkenneld újra.`);
   if (r.coverage < 0.75) w.push(`A tárgy körül csak a körív ${Math.round(r.coverage * 100)}%-áról van kép – az üres oldalak torzak lehetnek. Készíts képeket minden irányból.`);
   if (r.views < 15) w.push('Kevés kép dolgozott a modellen – több kép pontosabb formát ad.');
   if (m.dropped > 0) w.push(`${m.dropped} kép kimaradt (más tájolás/méret vagy olvashatatlan).`);
   w.push('A mélyedéseket és lyukakat ez a módszer kitölti, az alja lapos.');
   $('#resWarn').innerHTML = w.map(t => `<p class="warn">⚠ ${t}</p>`).join('');
-  const logText = `fókusz ${r.f.toFixed(0)} px (látószög ${r.hfov.toFixed(0)}°), kalibrációs hiba ${r.rms == null ? '-' : r.rms.toFixed(2)} px\n`
+  const logText = `beállítások: méret ${SET.size} (sugár ${r.opts ? r.opts.roiR : '?'} mm), magasság ${SET.height} mm, minőség ${SET.quality}, nyomtatott vonal ${SET.printMm} mm, kép ${r.imgW || '?'}x${r.imgH || '?'}` +
+    (r.opts && (r.opts.usedRoiH !== r.opts.roiH || r.opts.usedRoiR !== r.opts.roiR) ? `, használt térfogat: sugár ${r.opts.usedRoiR} mm, magasság ${r.opts.usedRoiH} mm (${r.opts.attempts} próbálkozás)` : '') + '\n' +
+    `fókusz ${r.f.toFixed(0)} px (látószög ${r.hfov.toFixed(0)}°), kalibrációs hiba ${r.rms == null ? '-' : r.rms.toFixed(2)} px\n`
     + 'Képenkénti visszajelzés:\n' + diagText(r.diag) + '\n\nTechnikai napló:\n' + r.log.join('\n');
   $('#resLog').textContent = logText; setLog(logText);
   renderDebug($('#resDebug'), m.previews);

@@ -1,6 +1,27 @@
-# 3D szkenner v2.1 – egyszerű tárgyak beolvasása telefon kamerájával
+# 3D szkenner v2.2 – egyszerű tárgyak beolvasása telefon kamerájával
 
 Egy weboldal-alkalmazás (nincs telepítés, a telefon böngészőjében fut). Egy kinyomtatott jelölőlap közepére teszel egy kis tárgyat, körbeforgatod vagy körbejárod, és az alkalmazás **színes 3D modellt** készít belőle (GLB, OBJ, PLY, STL). Mélységérzékelő nem kell, csak a sima kamera – Samsung Galaxy A54-en is megy.
+
+## Mi változott a v2.2-ben?
+
+A második valódi szkennél (szigetelőszalag-tekercs, 15 mm magas) a modell csak egy lapos morzsa lett (55 csúcs, 100 háromszög), pedig minden képen pirossal ki volt jelölve a tárgy. Az ok: a böngészőben korábbról mentett magasság-beállítás túl kicsi volt, ezért a faragási térfogat levágta a tárgyat, a program pedig a morzsát is sikernek fogadta el. Javítások, általánosan (nem egy tárgyra hangolva):
+
+- **Automatikus térfogat-növelés:** ha a körvonalak a beállított magasság/sugár szélét érintik, a modell magassága a beállított plafonhoz ér, vagy csak morzsa/üres modell jön ki, a program magától nagyobb magassággal és/vagy sugárral újrapróbálja (60 → 90 → 120 mm magasságig), és figyelmeztetésben jelzi. Így alacsony lapos, magas és széles tárgy is kezelhető téves beállítással.
+- **„Értelmes modell" ellenőrzés:** apró morzsa (kevés háromszög, lapos szelet) nem megy át sikerként; ha minden próbálkozás morzsát ad, konkrét hibaüzenet mondja meg a valószínű okot és a teendőket.
+- **Mentett túl kicsi magasság visszaállítása:** a 30 mm alatti korábbról mentett magasság-beállítást a program az alap 60 mm-re állítja vissza.
+- **Beállítások a napló elején:** méret, magasság, minőség, képfelbontás és a ténylegesen használt térfogat is szerepel, így hiba esetén azonnal látszik, mi volt beállítva.
+- Az eredményoldal a modell pontos méretét és háromszögszámát mutatja, lapos modellnél külön figyelmeztetéssel; a 3D néző a kis modellt is bekeretezi.
+
+Frissítés: másold a zip tartalmát a meglévő `3d-szkenner` mappára (felülírva), majd GitHub Desktopban **`Commit to main`**, utána **`Push origin`**. A Pages 1–3 perc alatt frissül; telefonon zárd be és nyisd újra az oldalt (a fejlécben v2.2-et kell látnod).
+
+### A módszer korlátai (őszintén)
+
+Ez a program a körvonalakból (sziluettekből) építi a formát – ezt hívják visual hullnak. Ebből következik:
+
+- **A homorú részeket, mélyedéseket, lyukakat kitölti.** Egy szigetelőszalag-tekercs üreges közepe például nem jelenik meg, a modell tömör korong lesz. Ez nem hiba, hanem a módszer korlátja.
+- **A magasságot túlbecsülheti**, főleg lapos tárgynál, ha minden kép magas szögből készült: a modell teteje kúposan megemelkedhet. Segít, ha az egyik kört alacsony szögből (kb. 20–30°) fotózod.
+- Az alját nem látja, az lapos lesz. Fekete, átlátszó vagy tükörfényes tárgy körvonalát rosszul találja meg.
+- A homorú részek javításához fotó-konzisztencia alapú finomítás kellene (a képek színeinek összevetése a modellel). Ezt most nem építettük be: valós fotókon tesztelés nélkül könnyen a tárgy valódi részeit is lefaragná. Ha a formák már megbízhatóan összeállnak, ez lehet a következő lépés.
 
 ## Mi változott a v2.1-ben?
 
@@ -12,7 +33,7 @@ Az első valódi szkennél üres modell lett, pedig minden kép és kamerapóz j
 - **Konkrét hibaüzenet:** ha mégsem sikerül, a program megmondja a valószínű okot és a teendőket sorban (tárgy középre és méretbeállítás, fény/árnyék, színkülönbség), nem csak annyit, hogy „ellenőrizd a méretet”.
 - A napló mostantól tartalmazza a beállításokat is (kép mérete, tárgy sugara/magassága, rács), így hiba esetén könnyebb segíteni.
 
-Frissítés: másold a zip tartalmát a meglévő `3d-szkenner` mappára (felülírva), majd GitHub Desktopban **`Commit to main`**, utána **`Push origin`**. A Pages 1–3 perc alatt frissül; telefonon zárd be és nyisd újra az oldalt, hogy biztosan az új változat töltődjön be (a fejlécben v2.1-et kell látnod).
+Frissítés: másold a zip tartalmát a meglévő `3d-szkenner` mappára (felülírva), majd GitHub Desktopban **`Commit to main`**, utána **`Push origin`**. A Pages 1–3 perc alatt frissül; telefonon zárd be és nyisd újra az oldalt, hogy biztosan az új változat töltődjön be (a fejlécben v2.2-et kell látnod).
 
 ## Mi változott a v2-ben?
 
@@ -33,7 +54,7 @@ Első alkalommal:
 
 1. Csomagold ki ezt a zip-et a Projects mappádba. Legyen a mappa neve `3d-szkenner`.
 2. **GitHub Desktop** → `File` → `Add local repository…` → `Choose…` → válaszd ki a `3d-szkenner` mappát → `Add repository`. Ha azt írja, hogy ez nem Git-tároló, kattints a „create a repository” linkre, majd `Create repository`.
-3. Bal alul a `Summary` mezőbe írd: `3D szkenner v2.1`, majd **`Commit to main`**.
+3. Bal alul a `Summary` mezőbe írd: `3D szkenner v2.2`, majd **`Commit to main`**.
 4. Felül `Publish repository`. A `Name` legyen `3d-szkenner`. **Vedd ki a pipát a „Keep this code private” elől** (a GitHub Pages ingyenes csomagban csak nyilvános tárolóval működik; nincs benne semmi titok). `Publish repository`.
 5. Böngészőben: github.com → a `3d-szkenner` tároló → `Settings` → bal oldalt `Pages` → `Source`: **Deploy from a branch** → `Branch`: **main**, mappa: **/docs** → `Save`.
 6. 1–3 perc múlva ugyanazon az oldalon megjelenik a cím: `https://<felhasználóneved>.github.io/3d-szkenner/`. Nyisd meg telefonon, Chrome-ban. Első betöltésnél ~15 MB tölt le, utána gyors.

@@ -41,3 +41,18 @@ pre { white-space:pre-wrap; font-size:12px; color:var(--mut); }
 .kv { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px; } .kv span { background:#10151b; border:1px solid var(--line); padding:3px 10px; border-radius:99px; font-size:13px; }
 .warn { color:#fcd34d; font-size:14px; margin:6px 0; }
 #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#222a35; border:1px solid var(--line); padding:10px 16px; border-radius:12px; font-size:14px; opacity:0; pointer-events:none; transition:opacity .2s; z-index:50; max-width:90vw; } #toast.on { opacity:1; }
+
+/* v2 kiegészítések */
+label.radio { display:flex; gap:8px; align-items:flex-start; color:var(--txt); font-size:15px; margin:8px 0; }
+label.radio input { width:22px; height:22px; margin-top:2px; flex:0 0 auto; }
+#shotMsg { position:absolute; left:34px; right:10px; top:64px; padding:8px 12px; border-radius:10px; background:rgba(10,40,20,.85); font-weight:600; font-size:15px; }
+#shotMsg.bad { background:rgba(70,15,15,.88); }
+#segs { position:absolute; left:34px; right:124px; bottom:48px; display:flex; gap:3px; }
+#segs i { flex:1; height:10px; border-radius:3px; background:rgba(255,255,255,.22); }
+#segs i.done { background:var(--ok); }
+#segs i.cur { background:#60a5fa; }
+.debugGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; margin:8px 0; }
+.debugGrid figure { margin:0; }
+.debugGrid img { width:100%; border-radius:8px; border:1px solid var(--line); display:block; }
+.debugGrid figcaption { font-size:12px; color:var(--mut); margin-top:2px; }
+.diagBad { color:#fca5a5; }

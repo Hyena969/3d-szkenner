@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1318">
-<title>3D szkenner</title>
+<title>3D szkenner v2</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body>
 <header>
-  <h1>📦 3D szkenner</h1>
+  <h1>📦 3D szkenner <span class="muted">v2</span></h1>
   <span id="engine" class="chip">motor betöltése…</span>
 </header>
 
@@ -38,10 +38,17 @@
 
   <section class="card">
     <h2>3. Szkennelés</h2>
+    <p><b>Így mozogj:</b> a lap és a tárgy mindig együtt mozogjon. Két jó módszer van:</p>
+    <label class="radio"><input type="radio" name="mode" value="tray" checked> <b>Forgótálca:</b> a lap a tárggyal együtt forog, a telefon állványon áll. (Ez a könnyebb.)</label>
+    <label class="radio"><input type="radio" name="mode" value="walk"> <b>Körbejárás:</b> a lap és a tárgy mozdulatlan, te járod körbe a telefonnal.</label>
     <div class="row">
       <button id="btnCam" class="btn primary">📷 Felvétel indítása</button>
       <button id="btnPick" class="btn">🖼 Fotók kiválasztása</button>
     </div>
+    <div class="row">
+      <button id="btnDemo" class="btn ghost">🧪 Demó kipróbálása kamera és lap nélkül</button>
+    </div>
+    <p class="muted">A demó számítógéppel rajzolt képekből készít modellt, így ellenőrizheted, hogy a feldolgozás és az eredmény-néző működik a telefonodon.</p>
     <input id="pick" type="file" accept="image/*" multiple hidden>
     <p class="muted">Felvétel: a telefon kamerája vezeti a kört (zöld = jó, piros = hiba), és magától fotóz. Fotók kiválasztása: ha már lefényképezted a tárgyat a Samsung kamerával 25–40 különböző irányból, itt töltsd fel őket.</p>
     <details>
@@ -87,6 +94,8 @@
     <div id="track"><div id="trackFill"></div></div>
     <canvas id="ring" width="240" height="240"></canvas>
     <div id="hint">…</div>
+    <div id="shotMsg" class="hidden"></div>
+    <div id="segs" aria-label="Lefedettség"></div>
     <div id="count">0 fotó</div>
     <div id="flash"></div>
   </div>
@@ -104,7 +113,12 @@
     <div class="bar"><div id="procFill"></div></div>
     <p id="procText" class="muted">…</p>
     <p class="muted">Telefonon ez 1–3 percig is tarthat. Ne zárd be az oldalt, a kijelző maradjon bekapcsolva.</p>
-    <button id="procCancel" class="btn ghost">Mégse</button>
+    <div id="procDebug"></div>
+    <div class="row wrap">
+      <button id="procCancel" class="btn ghost">Mégse</button>
+      <button id="btnLogCopy" class="btn ghost hidden">📋 Napló másolása</button>
+      <button id="btnLogDl" class="btn ghost hidden">⬇ Napló letöltése</button>
+    </div>
   </div>
 </section>
 
@@ -118,6 +132,7 @@
       <button class="btn small" id="tColor">🎨 Szín</button>
       <button class="btn small ghost" id="tWire">🕸 Drótváz</button>
       <button class="btn small ghost" id="tSpin">🔄 Forgás</button>
+      <button class="btn small" id="tReset">🎯 Nézet visszaállítása</button>
     </div>
     <h3>Mentés</h3>
     <div class="row wrap">
@@ -128,7 +143,13 @@
       <button class="btn" id="btnShare" hidden>Megosztás…</button>
     </div>
     <p class="muted">Az STL-t a 3D nyomtató szeletelő programja (pl. Cura, PrusaSlicer) olvassa; a GLB színes, telefonon és Windows 3D megtekintőben is megnyitható. Méretek milliméterben pontosak, ha a lapot 100%-on nyomtattad.</p>
-    <details><summary>Technikai napló</summary><pre id="resLog"></pre></details>
+    <details><summary>🔍 Ellenőrző képek: így látta a program a körvonalat (piros)</summary><div id="resDebug" class="debugGrid"></div></details>
+    <details><summary>📋 Képenkénti visszajelzés és technikai napló</summary><pre id="resLog"></pre>
+      <div class="row wrap">
+        <button id="btnLogCopy2" class="btn ghost small">Napló másolása</button>
+        <button id="btnLogDl2" class="btn ghost small">Napló letöltése</button>
+      </div>
+    </details>
     <button id="btnAgain" class="btn primary">↻ Új szkennelés</button>
   </div>
 </section>

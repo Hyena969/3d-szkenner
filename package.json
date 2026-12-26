@@ -1,10 +1,11 @@
 {
   "name": "scan3d",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "synth": "node test/synth_js.mjs out/synth-js 24",
+    "test": "node test/run_node.mjs out/synth-js out/run-js '{\"roiR\":55,\"roiH\":60,\"grid\":128}'"
   },
   "keywords": [],
   "author": "",
@@ -14,5 +15,8 @@
     "jpeg-js": "^0.4.4",
     "three": "^0.187.0"
   },
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "pngjs": "^7.0.0"
+  }
 }
